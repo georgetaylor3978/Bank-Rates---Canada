@@ -7,7 +7,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500&family=Public+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/chartjs-adapter-date-fns/3.0.0/chartjs-adapter-date-fns.bundle.min.js"></script>
 <style>
 :root{--bg:#f3f5f4;--panel:#fff;--ink:#14231f;--mute:#5d6d68;--line:#d9e0dd;--accent:#0b6b57}
 @media (prefers-color-scheme:dark){:root{--bg:#0f1715;--panel:#16211e;--ink:#e6efeb;--mute:#8da09a;--line:#27352f;--accent:#4fd1b0}}
@@ -20,6 +19,7 @@ h1{font:500 34px/1.1 Fraunces,Georgia,serif;margin:0 0 4px}
 .bar label{color:var(--mute);font-size:13px}
 select,button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:6px 10px}
 button{cursor:pointer}button:hover{border-color:var(--accent)}
+button.active{background:var(--accent);border-color:var(--accent);color:var(--bg)}
 :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px}
 .chip{display:flex;align-items:center;gap:8px;padding:7px 11px;border:1px solid var(--line);border-radius:6px;background:var(--panel);cursor:pointer;user-select:none}
@@ -129,20 +129,27 @@ function draw(){
   const cs=getComputedStyle(document.documentElement);
   const ink=cs.getPropertyValue('--mute').trim(),grid=cs.getPropertyValue('--line').trim();
   if(chart)chart.destroy();
+  if(typeof Chart==='undefined'){$('#msg').textContent='Chart library failed to load. Check your connection or ad blocker.';return}
+  const span=t-f+1,step=span>30?5:span>15?2:1;
+  try{
   chart=new Chart($('#c'),{type:'line',data:{datasets:ds},options:{
     parsing:false,normalized:true,animation:false,maintainAspectRatio:false,
     interaction:{mode:'nearest',axis:'x',intersect:false},
     scales:{
-      x:{type:'time',min:lo,max:hi,ticks:{color:ink},grid:{color:grid}},
+      x:{type:'linear',min:lo,max:hi,ticks:{color:ink,callback:v=>new Date(v).getFullYear(),maxRotation:0},grid:{color:grid},
+        afterBuildTicks:ax=>{const a=[];for(let y=f;y<=t;y+=step)a.push({value:new Date(y,0,1).getTime()});ax.ticks=a}},
       y:{ticks:{color:ink,callback:v=>v+'%'},grid:{color:grid},title:{display:true,text:'Percent',color:ink}}
     },
     plugins:{legend:{labels:{color:ink,usePointStyle:true,boxWidth:8}},
-      tooltip:{callbacks:{label:c=>`${c.dataset.label}: ${c.parsed.y.toFixed(2)}%`}},
-      decimation:{enabled:true,algorithm:'min-max'}}
+      tooltip:{callbacks:{title:i=>new Date(i[0].parsed.x).toLocaleDateString(),label:c=>`${c.dataset.label}: ${c.parsed.y.toFixed(2)}%`}}}
   }});
+  }catch(e){$('#msg').textContent='Chart error: '+e.message}
 }
 
-document.querySelectorAll('[data-yrs]').forEach(b=>b.onclick=()=>{setRange(+b.dataset.yrs);draw()});
+function mark(b){document.querySelectorAll('[data-yrs]').forEach(x=>x.classList.toggle('active',x===b))}
+document.querySelectorAll('[data-yrs]').forEach(b=>b.onclick=()=>{setRange(+b.dataset.yrs);mark(b);draw()});
+['from','to'].forEach(id=>$('#'+id).addEventListener('change',()=>mark(null)));
+mark(document.querySelector('[data-yrs="10"]'));
 $('#refresh').onclick=async()=>{await load(true);buildChips();draw()};
 (async()=>{buildYears();await load(false);buildChips();draw()})();
 </script>
